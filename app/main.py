@@ -52,6 +52,8 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--source", choices=tuple(COLLECTORS), help="Collect one source")
     collect.add_argument("--limit", type=positive_int, help="Process at most N records per source (still fetches full feed)")
     commands.add_parser("stats", help="Display totals and top AI companies/locations")
+    serve = commands.add_parser("serve", help="Browse vacancies in a local web interface")
+    serve.add_argument("--port", type=web_port, default=8000, help="Local port (default: 8000)")
     skills = commands.add_parser("skills", help="Rank technical skills among AI vacancies")
     skills.add_argument("--limit", type=positive_int, default=20)
     jobs = commands.add_parser("jobs", help="List active AI engineering vacancies (or select another role)")
@@ -82,6 +84,13 @@ def build_parser() -> argparse.ArgumentParser:
     runs = commands.add_parser("runs", help="Show persisted collection-run counts and status")
     runs.add_argument("--limit", type=positive_int, default=10)
     return parser
+
+
+def web_port(value: str) -> int:
+    port = positive_int(value)
+    if port > 65535:
+        raise argparse.ArgumentTypeError("port must be between 1 and 65535")
+    return port
 
 
 def render_counts(title: str, label: str, rows: list[tuple[str, int]]) -> None:
@@ -126,6 +135,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 write_json(args.output, report, args.overwrite)
             return 0
         engine = create_database(settings.database_url)
+        if args.command == "serve":
+            from app.web import create_app
+
+            web = create_app(engine, tuple(COLLECTORS))
+            console.print(f"VacancyLens web interface: http://127.0.0.1:{args.port}")
+            console.print("Press Ctrl+C to stop. Collection and review remain available through the CLI.")
+            web.run(host="127.0.0.1", port=args.port, debug=False, use_reloader=False)
+            return 0
         with session_factory(engine)() as session:
             repository = VacancyRepository(session)
             if args.command == "collect":

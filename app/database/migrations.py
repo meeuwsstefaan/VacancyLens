@@ -89,5 +89,6 @@ def migrate_database(engine: Engine) -> None:
         session.commit()
         if records:
             logger.info("Upgraded classification for %d existing records; originals retained in history", len(records))
-    with engine.begin() as connection:
-        connection.exec_driver_sql(f"PRAGMA user_version={SCHEMA_VERSION}")
+    if version != SCHEMA_VERSION:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(f"PRAGMA user_version={SCHEMA_VERSION}")

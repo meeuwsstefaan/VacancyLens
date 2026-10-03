@@ -199,6 +199,13 @@ class VacancyRepository:
     def get_all(self) -> list[Vacancy]:
         return [self._to_vacancy(record) for record in self.session.scalars(select(VacancyRecord).order_by(VacancyRecord.id))]
 
+    def get_by_identity(self, source: str, external_id: str) -> Vacancy | None:
+        """Resolve canonical content through any collected source identity."""
+        alias = self._source(source, external_id)
+        record = self.session.get(VacancyRecord, alias.vacancy_id) if alias else self.session.scalar(
+            select(VacancyRecord).where(VacancyRecord.source == source, VacancyRecord.external_id == external_id))
+        return self._to_vacancy(record) if record is not None else None
+
     def query(self, filters: VacancyFilters, limit: int | None = None) -> list[Vacancy]:
         statement = select(VacancyRecord)
         if filters.role == "any-ai":

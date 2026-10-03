@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Explore vacancies · VacancyLens{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div><p class="eyebrow">YOUR NEXT OPPORTUNITY</p><h1>A clearer view of AI work.</h1><p class="subtitle">Explore collected vacancies, see the evidence, and find your next move.</p></div>
+  <a class="button secondary" href="{{ query_url('export') }}">Download CSV ↓</a>
+</section>
+<section class="metrics" aria-label="Database overview">
+  <div class="metric"><span>Collected vacancies</span><strong>{{ '{:,}'.format(total) }}</strong></div>
+  <div class="metric"><span>Stored as active</span><strong>{{ '{:,}'.format(counts.get('active', 0)) }}</strong></div>
+  <div class="metric"><span>Stored as expired</span><strong>{{ '{:,}'.format(counts.get('expired', 0)) }}</strong></div>
+</section>
+<div class="workspace">
+  <aside class="filter-panel">
+    <div class="panel-heading"><h2>Refine your view</h2><a href="{{ url_for('index') }}">Reset</a></div>
+    <form action="{{ url_for('index') }}" method="get">
+      <label for="q">Search</label><input id="q" name="q" maxlength="200" placeholder="Title, company, description" value="{{ values.get('q', '') }}">
+      <label for="role">Role category</label><select id="role" name="role">{% for key, label in role_options %}<option value="{{ key }}" {% if values.role == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <label for="source">Source</label><select id="source" name="source"><option value="">All sources</option>{% for source in sources %}<option value="{{ source }}" {% if values.get('source') == source %}selected{% endif %}>{{ source }}</option>{% endfor %}</select>
+      <label for="work_arrangement">Work arrangement</label><select id="work_arrangement" name="work_arrangement">{% for key, label in work_options %}<option value="{{ key }}" {% if values.get('work_arrangement', '') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <label for="location">Location contains</label><input id="location" name="location" maxlength="200" placeholder="e.g. Europe or London" value="{{ values.get('location', '') }}">
+      <label for="skill">Skill</label><input id="skill" name="skill" maxlength="200" placeholder="e.g. Python or PyTorch" value="{{ values.get('skill', '') }}">
+      <label for="status">Status</label><select id="status" name="status">{% for key, label in status_options %}<option value="{{ key }}" {% if values.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <label for="since">Published from (UTC)</label><input id="since" name="since" type="date" value="{{ values.get('since', '') }}">
+      <label for="until">Published through (UTC)</label><input id="until" name="until" type="date" value="{{ values.get('until', '') }}">
+      <label for="page_size">Results per page</label><select id="page_size" name="page_size">{% for size in ['25', '50', '100'] %}<option value="{{ size }}" {% if values.page_size == size %}selected{% endif %}>{{ size }}</option>{% endfor %}</select>
+      <button class="button" type="submit">Apply filters</button>
+    </form>
+  </aside>
+  <section class="results" aria-label="Matching vacancies">
+    <div class="results-heading"><h2>{{ '{:,}'.format(matched) }} matching {{ 'vacancy' if matched == 1 else 'vacancies' }}</h2><span>Newest published first</span></div>
+    {% for job in jobs %}
+    <article class="job-card">
+      <div class="job-topline"><span class="company">{{ job.company }}</span><span class="source">{{ job.source }}</span></div>
+      <h3><a href="{{ url_for('detail', source=job.source, external_id=job.external_id) }}">{{ job.title }}</a></h3>
+      <p class="job-meta">{{ job.location_raw or job.city or job.country or 'Location not supplied' }} <span aria-hidden="true">·</span> {{ (job.remote_type or 'Arrangement not supplied')|replace('_', '-') }}</p>
+      <div class="tags"><span class="badge role-{{ job.role }}">{{ job.role|replace('-', ' ') }}</span>{% if job.status == 'expired' %}<span class="badge expired">Expired</span>{% endif %}{% for skill in job.skills[:5] %}<span class="tag">{{ skill }}</span>{% endfor %}{% if job.skills|length > 5 %}<span class="tag">+{{ job.skills|length - 5 }}</span>{% endif %}</div>
+      <div class="job-bottom"><span>Published {{ job.published_at|date_label }}</span><a href="{{ url_for('detail', source=job.source, external_id=job.external_id) }}">View vacancy →</a></div>
+    </article>
+    {% else %}
+    <div class="empty-state"><span class="empty-mark" aria-hidden="true">⌕</span><h3>{{ 'No vacancies collected yet' if total == 0 else 'No matching vacancies' }}</h3><p>{{ 'Collect public vacancies using the CLI, then refresh this page.' if total == 0 else 'Try a broader role category, remove a skill, or widen your location and date filters.' }}</p><a class="button secondary" href="{{ url_for('index', role='all') }}">Explore all roles</a></div>
+    {% endfor %}
+    {% if matched %}<nav class="pagination" aria-label="Result pages"><span>{{ start + 1 }}–{{ start + jobs|length }} of {{ '{:,}'.format(matched) }}</span><div>{% if page > 1 %}<a class="button secondary" href="{{ query_url('index', page=page-1) }}">← Previous</a>{% endif %}<span>Page {{ page }} of {{ pages }}</span>{% if page < pages %}<a class="button secondary" href="{{ query_url('index', page=page+1) }}">Next →</a>{% endif %}</div></nav>{% endif %}
+    <p class="note">Status reflects the last stored source signals. Refresh the data with the collection CLI.</p>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}VacancyLens{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="shell header-inner">
+      <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true">VL</span> VacancyLens</a>
+      <nav aria-label="Main navigation">
+        <a {% if request.endpoint in ['index', 'detail'] %}aria-current="page"{% endif %} href="{{ url_for('index') }}">Vacancies</a>
+        <a {% if request.endpoint == 'insights' %}aria-current="page"{% endif %} href="{{ url_for('insights') }}">Insights</a>
+        <a {% if request.endpoint == 'activity' %}aria-current="page"{% endif %} href="{{ url_for('activity') }}">Activity</a>
+      </nav>
+      <span class="local-indicator"><span aria-hidden="true">●</span> Local workspace</span>
+    </div>
+  </header>
+  <main id="main" class="shell">{% block content %}{% endblock %}</main>
+  <footer class="shell footer">Public opportunities. Your local research workspace. <span>Classification uses explainable rules; human-reviewed accuracy is pending.</span></footer>
+</body>
+</html>

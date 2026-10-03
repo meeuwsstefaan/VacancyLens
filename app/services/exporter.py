@@ -3,7 +3,7 @@
 import csv
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from app.models.vacancy import Vacancy
 
@@ -21,20 +21,25 @@ def safe_cell(value: Any) -> str:
 
 
 def export_vacancies(vacancies: list[Vacancy], path: Path, overwrite: bool = False) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w" if overwrite else "x", encoding="utf-8-sig", newline="") as stream:
+        write_vacancies_csv(vacancies, stream)
+    return len(vacancies)
+
+
+def write_vacancies_csv(vacancies: list[Vacancy], stream: TextIO) -> None:
+    """Shared CSV format for local files and browser downloads."""
     fields = ["external_id", "source", "title", "company", "role", "status", "remote_type",
               "location_raw", "country", "city", "published_at", "discovered_at", "last_seen_at",
               "updated_at", "expires_at", "expired_at", "salary_min", "salary_max", "currency",
               "skills", "application_url", "source_url", "classifier_version", "classification_reasons"]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w" if overwrite else "x", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
-        writer.writeheader()
-        for vacancy in vacancies:
-            data = vacancy.model_dump(mode="json")
-            data["skills"] = "; ".join(vacancy.skills)
-            data["classification_reasons"] = " | ".join(vacancy.classification_reasons)
-            writer.writerow({field: safe_cell(data[field]) for field in fields})
-    return len(vacancies)
+    writer = csv.DictWriter(stream, fieldnames=fields)
+    writer.writeheader()
+    for vacancy in vacancies:
+        data = vacancy.model_dump(mode="json")
+        data["skills"] = "; ".join(vacancy.skills)
+        data["classification_reasons"] = " | ".join(vacancy.classification_reasons)
+        writer.writerow({field: safe_cell(data[field]) for field in fields})
 
 
 def export_review(vacancies: list[Vacancy], path: Path, overwrite: bool = False) -> int:

@@ -3,8 +3,9 @@
 VacancyLens collects public job vacancies, stores them locally in SQLite, and
 helps you find AI engineering opportunities. Version 0.2 adds explainable role
 classification, shared filters, application URLs, CSV shortlists, evaluation of
-reviewed labels, and update/expiry history. It remains a Python CLI: no GUI, web
-server, paid API, or LLM calls.
+reviewed labels, and update/expiry history. A simple local web interface now
+provides browser-based exploration alongside the Python CLI. No paid API or LLM
+calls are required.
 
 ## Install on Windows 11 / PyCharm Professional
 
@@ -62,6 +63,42 @@ before continuing; do not delete your database. To inspect the untouched 0.1
 state, open the backup separately. SQLite is the only supported database.
 
 ## Collect and inspect
+
+### Local web interface
+
+After installing the requirements, start the interface from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.main serve
+```
+
+Open **http://127.0.0.1:8000** in your browser. Use `serve --port 8123` to choose
+another port. Stop the server with **Ctrl+C**. It binds to the local loopback
+interface with debug mode and the reloader disabled. The built-in Flask server
+is intended for local use, not public deployment.
+
+- **Vacancies:** active AI engineering roles by default; search title, company,
+  and description; filter role, source, work arrangement, location, skill,
+  publication dates, and stored status. Results are paginated and newest first.
+- **Details:** full description, application/source links, detected skills,
+  classification evidence, and the latest 50 observations with saved snapshots.
+- **Download CSV:** every matching vacancy across all pages, using the CLI CSV
+  format, UTF-8 BOM, and spreadsheet-formula protection. Downloads are generated
+  in memory; no existing CSV or review file is overwritten.
+- **Insights / Activity:** existing analytics and the latest 50 collection runs.
+
+Browser requests read the existing database without collecting, reclassifying,
+applying expiry, changing review labels, or submitting applications. Startup uses
+the same backed-up schema initialization as the CLI. For an existing 0.2 database,
+no new schema migration is needed. To refresh sources or apply explicit expiry,
+run the existing CLI commands and reload the browser. Status reflects stored
+source signals, and missing publication dates do not match date filters. Date
+boundaries are inclusive UTC dates, matching CLI behavior. Skill aliases also
+match the CLI; location and search are case-insensitive. Source filters resolve
+aliases while cards show the canonical source. Classification is still heuristic;
+human-reviewed accuracy has not yet been measured.
+
+### CLI
 
 ```powershell
 python -m app.main collect
@@ -235,6 +272,7 @@ are no automatic retries or scheduler.
 app/main.py                    CLI orchestration
 app/cli_options.py             Shared filters and date validation
 app/rendering.py               Rich presentation
+app/web/                      Flask pages, templates, and local styles
 app/collectors/                Eight adapters plus HTTP/pagination helpers
 app/models/                    Pydantic Vacancy and filter parameters
 app/database/                  SQLAlchemy schema and backed-up SQLite migration
@@ -259,7 +297,8 @@ Tests use local dictionaries, `httpx.MockTransport`, and temporary databases.
 They do not call live APIs. They cover normalization, skills and aliases, role
 rules/reasons, filters/date boundaries, exports, reviewed-label metrics, schema
 migration/backups, updates, alias expiry, complete-board safety, reactivation,
-deduplication, failure isolation, and CLI workflows.
+deduplication, failure isolation, CLI workflows, and web browsing/filtering,
+pagination, CSV downloads, escaped content, and read-only behavior.
 
 ## Limits and next milestone
 
@@ -272,6 +311,6 @@ canonical row and archive the incoming payload for diagnosis.
 
 Analytics and some Unicode/skill filtering load records in memory, appropriate
 for this local dataset. Historical observations grow with each run. Human review
-and a larger held-out dataset are needed before making accuracy claims. For 0.3,
-prioritize review-driven rule improvements and a saved shortlist workflow before
-adding a GUI.
+and a larger held-out dataset are needed before making accuracy claims. Future
+work can add review-driven rule improvements, saved shortlists, and application
+tracking. The current web interface is for browsing and does not add those workflows.

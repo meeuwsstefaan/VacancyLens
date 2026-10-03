@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Insights · VacancyLens{% endblock %}
+{% macro ranked(title, rows) %}<section class="panel"><h2>{{ title }}</h2>{% for label, count in rows %}<div class="rank-row"><span>{{ label }}</span><strong>{{ '{:,}'.format(count) }}</strong></div>{% else %}<p class="note">No data available yet.</p>{% endfor %}</section>{% endmacro %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">THE BIGGER PICTURE</p><h1>Signals from your collection.</h1><p class="subtitle">Skills, companies, and locations among active AI roles.</p></div></section>
+<section class="metrics"><div class="metric"><span>All stored vacancies</span><strong>{{ '{:,}'.format(summary.total_vacancies) }}</strong></div><div class="metric"><span>Active AI roles</span><strong>{{ '{:,}'.format(summary.ai_related_vacancies) }}</strong></div><div class="metric"><span>Active AI engineering</span><strong>{{ '{:,}'.format(summary.vacancies_by_role.get('ai-engineer', 0)) }}</strong></div></section>
+<div class="insights-grid">{{ ranked('Top skills · active AI roles', summary.top_skills) }}{{ ranked('Top companies · active AI roles', summary.top_companies) }}{{ ranked('Top locations · active AI roles', summary.top_locations) }}{{ ranked('Active vacancies by category', summary.vacancies_by_role.items()) }}{{ ranked('All vacancies by canonical source', summary.vacancies_by_source.items()) }}{{ ranked('All vacancies by stored status', summary.vacancies_by_status.items()) }}</div>
+<p class="note">Counts describe collected data and rule-based categories, not the entire job market or measured classification accuracy.</p>
+{% endblock %}

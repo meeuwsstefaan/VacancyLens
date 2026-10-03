@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}{{ job.title }} · VacancyLens{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('index') }}">← Explore vacancies</a>
+<section class="page-heading detail-heading"><div><p class="eyebrow">{{ job.company }}</p><h1>{{ job.title }}</h1><p class="subtitle">{{ job.location_raw or job.city or job.country or 'Location not supplied' }} · {{ (job.remote_type or 'Arrangement not supplied')|replace('_', '-') }}</p><div class="tags"><span class="badge role-{{ job.role }}">{{ job.role|replace('-', ' ') }}</span><span class="badge {{ 'expired' if job.status == 'expired' else '' }}">{{ job.status }}</span></div></div>
+{% if job.application_url|safe_url %}<a class="button" href="{{ job.application_url|safe_url }}" target="_blank" rel="noopener noreferrer">Open application ↗</a>{% else %}<span class="note">No valid application link supplied</span>{% endif %}</section>
+{% if job.status == 'expired' %}<p class="notice">This vacancy is stored as expired. Check the original source before applying.</p>{% endif %}
+<div class="detail-grid">
+  <div>
+    <section class="panel"><h2>About the role</h2><div class="description">{{ job.description or 'The source did not supply a description.' }}</div></section>
+    <section class="panel"><h2>Why this category?</h2><p class="note">Rule-based classification · {{ job.classifier_version or 'Version not recorded' }}</p><ul class="reasons">{% for reason in job.classification_reasons %}<li>{{ reason }}</li>{% else %}<li>No classification evidence recorded.</li>{% endfor %}</ul></section>
+  </div>
+  <aside>
+    <section class="panel"><h2>At a glance</h2><dl class="facts"><dt>Company</dt><dd>{{ job.company }}</dd><dt>Source</dt><dd>{{ job.source }}</dd><dt>Employment</dt><dd>{{ job.employment_type or 'Not supplied' }}</dd><dt>Seniority</dt><dd>{{ job.seniority or 'Not supplied' }}</dd><dt>Salary (as supplied)</dt><dd>{% if job.salary_min is not none or job.salary_max is not none %}{{ job.currency or '' }} {{ '{:,.0f}'.format(job.salary_min) if job.salary_min is not none else '?' }} – {{ '{:,.0f}'.format(job.salary_max) if job.salary_max is not none else '?' }}{% else %}Not supplied{% endif %}</dd><dt>Published (UTC)</dt><dd>{{ job.published_at|date_label }}</dd><dt>First discovered (UTC)</dt><dd>{{ job.discovered_at|date_label }}</dd><dt>Last seen (UTC)</dt><dd>{{ job.last_seen_at|date_label }}</dd><dt>Updated (UTC)</dt><dd>{{ job.updated_at|date_label }}</dd><dt>Source expiry (UTC)</dt><dd>{{ job.expires_at|date_label }}</dd></dl>{% if job.source_url|safe_url %}<a href="{{ job.source_url|safe_url }}" target="_blank" rel="noopener noreferrer">View original source ↗</a>{% endif %}</section>
+    <section class="panel"><h2>Detected skills</h2><div class="tags">{% for skill in job.skills %}<a class="tag" href="{{ url_for('index', role='all', skill=skill) }}">{{ skill }}</a>{% else %}<p class="note">No skills detected.</p>{% endfor %}</div></section>
+  </aside>
+</div>
+<section class="panel"><h2>Observation history</h2><p class="note">Latest {{ history|length }} of {{ history_total }} observations, across collected source identities. Prior snapshots remain stored.</p><div class="timeline">{% for event in history %}<details><summary><span class="badge">{{ event.event }}</span> {{ event.observed_at }} <span class="source">{{ event.source }}</span></summary>{% if event.reason %}<p>{{ event.reason }}</p>{% endif %}<p class="note">Source ID: {{ event.external_id }} · Collection run: {{ event.run_id or 'Not recorded' }}</p><pre>{{ event.snapshot|tojson(indent=2) }}</pre></details>{% else %}<p>No observations recorded.</p>{% endfor %}</div></section>
+{% endblock %}
