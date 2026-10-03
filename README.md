@@ -1,3 +1,5 @@
+![VacancyLens web interface](VacancyLens.png)
+
 # VacancyLens 0.2
 
 VacancyLens collects public job vacancies, stores them locally in SQLite, and
