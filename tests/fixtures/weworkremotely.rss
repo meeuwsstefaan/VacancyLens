@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>We Work Remotely: Remote Jobs</title>
+    <link>https://weworkremotely.com</link>
+    <description>Remote vacancies</description>
+    <item>
+      <title>Example &amp; Co: Senior AI Engineer: Platform</title>
+      <region>Europe</region>
+      <country>Germany</country>
+      <state></state>
+      <skills>Python, RAG</skills>
+      <category>Programming</category>
+      <type>Full-Time</type>
+      <description><![CDATA[<p><strong>Headquarters:</strong> Berlin</p><p>Build RAG with Python &amp; OpenAI.</p>]]></description>
+      <pubDate>Fri, 02 Oct 2026 12:30:00 +0200</pubDate>
+      <guid isPermaLink="true">https://weworkremotely.com/remote-jobs/example-senior-ai-engineer</guid>
+      <link>https://weworkremotely.com/remote-jobs/example-senior-ai-engineer</link>
+    </item>
+    <item>
+      <title>Other Company: Backend Developer</title>
+      <category>Programming</category>
+      <content:encoded><![CDATA[<p>Python and PostgreSQL backend services.</p>]]></content:encoded>
+      <link>https://weworkremotely.com/remote-jobs/other-backend-developer</link>
+    </item>
+  </channel>
+</rss>

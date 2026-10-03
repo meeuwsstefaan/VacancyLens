@@ -1,0 +1,17 @@
+.venv/
+.idea/
+__pycache__/
+.pytest_cache/
+.env
+*.py[cod]
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.egg-info/
+build/
+dist/
+.coverage
+htmlcov/
