@@ -66,17 +66,21 @@ def fetch_company_boards(collector: BaseCollector, boards: tuple[str, ...],
     collector.fetch_errors = 0
     records: list[dict[str, Any]] = []
     successes = 0
+    complete_boards: list[str] = []
+    collector.authoritative_scopes = ()
     for board in boards:
         try:
             payload = collector.fetch_json(url_template.format(board=board))
             jobs = require_jobs(payload, "jobs", collector.source)
             records.extend({**record, "_board": board} if isinstance(record, dict) else record for record in jobs)
             successes += 1
+            complete_boards.append(board)
         except CollectorError:
             collector.fetch_errors += 1
             logger.exception("%s company board failed: %s", collector.source, board)
     if not successes:
         raise CollectorError(f"{collector.source}: all configured company boards failed")
+    collector.authoritative_scopes = tuple(complete_boards)
     return records
 
 

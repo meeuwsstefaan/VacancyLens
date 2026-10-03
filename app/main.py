@@ -3,6 +3,7 @@
 import argparse
 import logging
 from collections.abc import Sequence
+from pathlib import Path
 
 from pydantic import ValidationError
 from rich.console import Console
@@ -20,11 +21,15 @@ from app.collectors.remoteok import RemoteOKCollector
 from app.collectors.remotive import RemotiveCollector
 from app.collectors.weworkremotely import WeWorkRemotelyCollector
 from app.config.settings import Settings
+from app.config.settings import PROJECT_ROOT
+from app.cli_options import add_filters, filters_from_args, positive_int
 from app.database.db import create_database, session_factory
 from app.repositories.vacancy_repository import VacancyRepository
 from app.services.analytics import AnalyticsService
 from app.services.collection import CollectionResult, collect_vacancies
-from app.services.skill_extractor import canonicalize_skill
+from app.rendering import render_evaluation, render_jobs
+from app.services.evaluation import evaluate_examples, load_examples, select_review_sample
+from app.services.exporter import export_review, export_vacancies, write_json
 
 COLLECTORS: dict[str, type[BaseCollector]] = {
     "remotive": RemotiveCollector,
@@ -40,15 +45,8 @@ console = Console(markup=False)
 logger = logging.getLogger(__name__)
 
 
-def positive_int(value: str) -> int:
-    number = int(value)
-    if number <= 0:
-        raise argparse.ArgumentTypeError("must be a positive integer")
-    return number
-
-
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="VacancyLens 0.1: collect and analyze AI vacancies")
+    parser = argparse.ArgumentParser(description="VacancyLens 0.2: collect, review, and analyze AI engineering vacancies")
     commands = parser.add_subparsers(dest="command", required=True)
     collect = commands.add_parser("collect", help="Collect, enrich, and store public-feed vacancies")
     collect.add_argument("--source", choices=tuple(COLLECTORS), help="Collect one source")
@@ -56,10 +54,33 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("stats", help="Display totals and top AI companies/locations")
     skills = commands.add_parser("skills", help="Rank technical skills among AI vacancies")
     skills.add_argument("--limit", type=positive_int, default=20)
-    jobs = commands.add_parser("jobs", help="List stored AI-related vacancies")
+    jobs = commands.add_parser("jobs", help="List active AI engineering vacancies (or select another role)")
     jobs.add_argument("--limit", type=positive_int, default=25)
-    jobs.add_argument("--source", choices=tuple(COLLECTORS))
-    jobs.add_argument("--skill", help="Filter on a canonical skill or alias, e.g. postgres")
+    jobs.add_argument("--explain", action="store_true")
+    add_filters(jobs, tuple(COLLECTORS))
+    export = commands.add_parser("export", help="Export a filtered shortlist to CSV")
+    export.add_argument("--output", type=Path, default=Path("data/vacancies.csv"))
+    export.add_argument("--overwrite", action="store_true")
+    export.add_argument("--limit", type=positive_int)
+    add_filters(export, tuple(COLLECTORS))
+    review = commands.add_parser("review-export", help="Create a stratified, unlabeled review CSV")
+    review.add_argument("--output", type=Path, default=Path("data/classification_review.csv"))
+    review.add_argument("--overwrite", action="store_true")
+    review.add_argument("--limit", type=positive_int, default=60)
+    add_filters(review, tuple(COLLECTORS), default_role=None)
+    evaluation = commands.add_parser("evaluate", help="Evaluate rules against human-reviewed CSV/JSON labels")
+    evaluation.add_argument("--dataset", type=Path, default=PROJECT_ROOT / "datasets/classification_baseline.json")
+    evaluation.add_argument("--output", type=Path)
+    evaluation.add_argument("--overwrite", action="store_true")
+    commands.add_parser("reclassify", help="Reclassify stored records and preserve prior decisions in history")
+    commands.add_parser("expire", help="Apply source-provided expiry dates (no age-based guessing)")
+    history = commands.add_parser("history", help="Show observations and previous snapshots for a source identity")
+    history.add_argument("--source", choices=tuple(COLLECTORS), required=True)
+    history.add_argument("--external-id", required=True)
+    history.add_argument("--output", type=Path, help="Write full snapshots to JSON")
+    history.add_argument("--overwrite", action="store_true")
+    runs = commands.add_parser("runs", help="Show persisted collection-run counts and status")
+    runs.add_argument("--limit", type=positive_int, default=10)
     return parser
 
 
@@ -75,11 +96,11 @@ def render_counts(title: str, label: str, rows: list[tuple[str, int]]) -> None:
 def render_collection(results: list[CollectionResult]) -> None:
     table = Table(title="Collection results")
     table.add_column("Source")
-    for label in ("Fetched", "Added", "Duplicates", "Errors"):
+    for label in ("Fetched", "Added", "Updated", "Duplicates", "Errors"):
         table.add_column(label, justify="right")
     for result in results:
-        table.add_row(result.source, str(result.fetched), str(result.added), str(result.duplicates), str(result.errors))
-    totals = [sum(getattr(result, name) for result in results) for name in ("fetched", "added", "duplicates", "errors")]
+        table.add_row(result.source, str(result.fetched), str(result.added), str(result.updated), str(result.duplicates), str(result.errors))
+    totals = [sum(getattr(result, name) for result in results) for name in ("fetched", "added", "updated", "duplicates", "errors")]
     table.add_row("TOTAL", *(str(value) for value in totals), style="bold")
     console.print(table)
 
@@ -98,6 +119,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     engine = None
     try:
+        if args.command == "evaluate":
+            report = evaluate_examples(load_examples(args.dataset))
+            render_evaluation(console, report)
+            if args.output:
+                write_json(args.output, report, args.overwrite)
+            return 0
         engine = create_database(settings.database_url)
         with session_factory(engine)() as session:
             repository = VacancyRepository(session)
@@ -106,19 +133,43 @@ def main(argv: Sequence[str] | None = None) -> int:
                 results = collect_vacancies([COLLECTORS[name](settings) for name in names], repository, args.limit)
                 render_collection(results)
                 return 1 if any(result.errors for result in results) else 0
-            if args.command == "jobs":
-                skill = canonicalize_skill(args.skill) if args.skill else None
-                vacancies = repository.get_ai_related(source=args.source, skill=skill, limit=args.limit)
-                table = Table(title="AI-related vacancies")
-                for column in ("Title", "Company", "Location", "Source", "Published", "Skills"):
+            repository.expire_due()
+            if args.command in {"jobs", "export", "review-export"}:
+                filters = filters_from_args(args)
+                vacancies = repository.query(filters, None if args.command == "review-export" else args.limit)
+                if args.command == "jobs":
+                    render_jobs(console, vacancies, args.explain)
+                elif args.command == "export":
+                    count = export_vacancies(vacancies, args.output, args.overwrite)
+                    console.print(f"Exported {count} vacancies to {args.output.resolve()}")
+                else:
+                    sample = select_review_sample(vacancies, args.limit)
+                    count = export_review(sample, args.output, args.overwrite)
+                    console.print(f"Wrote {count} unlabeled examples to {args.output.resolve()}")
+                    console.print("Review title and description; fill expected_role, reviewed_by, and reviewed_at, then run evaluate.")
+            elif args.command == "reclassify":
+                console.print(f"Reclassified {repository.reclassify()} records; prior decisions retained in history.")
+            elif args.command == "expire":
+                console.print("Source-provided expiry dates applied; inspect jobs --status expired or history.")
+            elif args.command == "history":
+                history = repository.history(args.source, args.external_id)
+                if args.output:
+                    write_json(args.output, history, args.overwrite)
+                table = Table(title="Vacancy history")
+                for column in ("Observed UTC", "Event", "Source", "Run", "Reason"):
                     table.add_column(column, overflow="fold")
-                for job in vacancies:
-                    date = job.published_at.strftime("%Y-%m-%d") if job.published_at else "Unknown"
-                    table.add_row(job.title, job.company, job.location_raw or "Unknown", job.source,
-                                  date, ", ".join(job.skills))
+                for event in history:
+                    table.add_row(event["observed_at"], event["event"], event["source"], str(event["run_id"] or ""), event["reason"])
                 console.print(table)
-                if not vacancies:
-                    console.print("No matching AI vacancies. Run collect to populate the database.")
+                if not history:
+                    console.print("No history found for that source identity.")
+            elif args.command == "runs":
+                table = Table(title="Collection runs")
+                for column in ("ID", "Source", "Started UTC", "Status", "Fetched", "Added", "Updated", "Duplicates", "Errors"):
+                    table.add_column(column, overflow="fold")
+                for run in repository.runs(args.limit):
+                    table.add_row(*(str(run[name]) for name in ("id", "source", "started_at", "status", "fetched", "added", "updated", "duplicates", "errors")))
+                console.print(table)
             else:
                 summary = AnalyticsService(repository).summarize(limit=args.limit if args.command == "skills" else 10)
                 if args.command == "skills":
@@ -126,6 +177,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else:
                     console.print(f"Total vacancies: {summary.total_vacancies}")
                     console.print(f"AI-related vacancies: {summary.ai_related_vacancies}")
+                    render_counts("Active vacancies by role", "Role", list(summary.vacancies_by_role.items()))
+                    render_counts("Vacancies by status", "Status", list(summary.vacancies_by_status.items()))
                     render_counts("Vacancies by source", "Source", list(summary.vacancies_by_source.items()))
                     render_counts("Top companies among AI vacancies", "Company", summary.top_companies)
                     render_counts("Top locations among AI vacancies", "Location", summary.top_locations)

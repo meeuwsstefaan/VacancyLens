@@ -32,6 +32,7 @@ class GreenhouseCollector(BaseCollector):
                                    "onsite": "on_site"}.get(text(item.get("value")).casefold())
         return Vacancy(
             external_id=company_board_identity(raw_job), source=self.source,
+            source_scope=board,
             source_url=text(raw_job.get("absolute_url")), title=title,
             company=text(raw_job.get("company_name")) or ("Anthropic" if board == "anthropic" else board) or "Unknown",
             # Greenhouse content is HTML-escaped HTML; decode before stripping tags.

@@ -35,6 +35,7 @@ class AshbyCollector(BaseCollector):
             remote_type = "remote"
         return Vacancy(
             external_id=company_board_identity(raw_job), source=self.source,
+            source_scope=board, application_url=text(raw_job.get("applyUrl")) or text(raw_job.get("jobUrl")),
             source_url=text(raw_job.get("jobUrl")), title=title,
             company=COMPANY_NAMES.get(board, board or "Unknown"),
             description=clean_description(raw_job.get("descriptionHtml") or raw_job.get("descriptionPlain")),

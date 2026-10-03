@@ -19,7 +19,7 @@ class Settings(BaseModel):
     database_url: str = "sqlite:///data/vacancylens.db"
     http_timeout: float = Field(default=20, gt=0, allow_inf_nan=False)
     log_level: str = "INFO"
-    user_agent: str = "VacancyLens/0.1 (local vacancy research; Python httpx)"
+    user_agent: str = "VacancyLens/0.2 (local vacancy research; Python httpx)"
     wwr_rss_feeds: tuple[str, ...] = (DEFAULT_WWR_RSS_FEED,)
     collection_max_pages: int = Field(default=3, ge=1, le=50)
     himalayas_search_terms: tuple[str, ...] = ("AI engineer", "machine learning", "LLM")

@@ -58,4 +58,5 @@ class HimalayasCollector(BaseCollector):
             category=", ".join(string_list(raw_job.get("parentCategories"))) or None,
             tags=categories, salary_min=minimum, salary_max=maximum,
             currency=text(raw_job.get("currency")) or None, published_at=parse_date(raw_job.get("pubDate")),
+            expires_at=parse_date(raw_job.get("expiryDate")),
         )

@@ -108,4 +108,5 @@ class WeWorkRemotelyCollector(BaseCollector):
             category=text(raw_job.get("category")) or None,
             tags=[tag.strip() for tag in text(raw_job.get("skills")).split(",") if tag.strip()],
             seniority=seniority_from_title(title), published_at=parse_rss_date(raw_job.get("pubDate")),
+            expires_at=parse_rss_date(raw_job.get("expires_at")),
         )

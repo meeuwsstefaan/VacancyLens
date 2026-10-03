@@ -14,6 +14,8 @@ class AnalyticsSummary:
     top_skills: list[tuple[str, int]]
     top_companies: list[tuple[str, int]]
     top_locations: list[tuple[str, int]]
+    vacancies_by_role: dict[str, int]
+    vacancies_by_status: dict[str, int]
 
 
 def rank_counts(counts: Counter[str], limit: int) -> list[tuple[str, int]]:
@@ -33,4 +35,6 @@ class AnalyticsService:
             top_skills=rank_counts(Counter(skill for job in vacancies for skill in set(job.skills)), limit),
             top_companies=rank_counts(Counter(job.company for job in vacancies), limit),
             top_locations=rank_counts(Counter(job.location_raw or "Unknown" for job in vacancies), limit),
+            vacancies_by_role=self.repository.count_by_role(),
+            vacancies_by_status=self.repository.count_by_status(),
         )

@@ -46,17 +46,17 @@ def test_database_error_isolated(monkeypatch, repository: VacancyRepository,
     from sqlalchemy.exc import OperationalError
 
     monkeypatch.setattr(RemotiveCollector, "fetch_jobs", lambda self: [remotive_job, remotive_job])
-    original_add = repository.add
+    original_add = repository.upsert
     attempts = 0
 
-    def add(vacancy):
+    def add(vacancy, run_id=None):
         nonlocal attempts
         attempts += 1
         if attempts == 1:
             raise OperationalError("INSERT", {}, RuntimeError("simulated DB problem"))
-        return original_add(vacancy)
+        return original_add(vacancy, run_id)
 
-    monkeypatch.setattr(repository, "add", add)
+    monkeypatch.setattr(repository, "upsert", add)
     result = collect_vacancies([RemotiveCollector()], repository)[0]
     assert result.errors == 1
     assert result.added == 1

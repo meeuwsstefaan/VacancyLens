@@ -1,0 +1,11 @@
+{
+  "description": "Six synthetic smoke-test cases. Suggested labels are unreviewed until a human confirms them; this is not a representative production benchmark.",
+  "examples": [
+    {"title": "AI Engineer", "description": "Build and deploy RAG pipelines with Python.", "expected_role": "ai-engineer", "reviewed_by": "", "reviewed_at": ""},
+    {"title": "Backend Engineer", "description": "You will develop and deploy LLM inference services.", "expected_role": "ai-engineer", "reviewed_by": "", "reviewed_at": ""},
+    {"title": "Account Executive, AI", "description": "Sell our AI products and manage customer accounts.", "expected_role": "ai-related", "reviewed_by": "", "reviewed_at": ""},
+    {"title": "Data Scientist", "description": "Analyze datasets and train predictive models.", "expected_role": "ai-related", "reviewed_by": "", "reviewed_at": ""},
+    {"title": "Python Developer", "description": "Build Django APIs and PostgreSQL services.", "expected_role": "other", "reviewed_by": "", "reviewed_at": ""},
+    {"title": "Finance Analyst", "description": "About us: OpenAI. Manage budgets and financial reporting.", "expected_role": "other", "reviewed_by": "", "reviewed_at": ""}
+  ]
+}

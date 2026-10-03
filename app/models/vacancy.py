@@ -1,6 +1,7 @@
 """Source-independent vacancy schema."""
 
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -11,6 +12,8 @@ class Vacancy(BaseModel):
     external_id: str = Field(min_length=1)
     source: str = Field(min_length=1)
     source_url: str = ""
+    application_url: str = ""
+    source_scope: str = ""
     title: str = Field(min_length=1)
     company: str = "Unknown"
     description: str = ""
@@ -30,13 +33,21 @@ class Vacancy(BaseModel):
     discovered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     skills: list[str] = Field(default_factory=list)
     is_ai_related: bool = False
+    role: Literal["ai-engineer", "ai-related", "other"] = "other"
+    classification_reasons: list[str] = Field(default_factory=list)
+    classifier_version: str = ""
+    status: Literal["active", "expired"] = "active"
+    last_seen_at: datetime | None = None
+    updated_at: datetime | None = None
+    expires_at: datetime | None = None
+    expired_at: datetime | None = None
 
     @field_validator("source")
     @classmethod
     def lowercase_source(cls, value: str) -> str:
         return value.lower()
 
-    @field_validator("published_at", "discovered_at")
+    @field_validator("published_at", "discovered_at", "last_seen_at", "updated_at", "expires_at", "expired_at")
     @classmethod
     def utc_dates(cls, value: datetime | None) -> datetime | None:
         if value is None:
@@ -50,6 +61,8 @@ class Vacancy(BaseModel):
 
     @model_validator(mode="after")
     def salary_order(self) -> "Vacancy":
+        if not self.application_url:
+            self.application_url = self.source_url
         if self.salary_min is not None and self.salary_max is not None:
             if self.salary_min > self.salary_max:
                 raise ValueError("salary_min must not exceed salary_max")

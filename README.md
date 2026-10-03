@@ -1,17 +1,15 @@
-# VacancyLens 0.1
+# VacancyLens 0.2
 
-VacancyLens is a local Python application for collecting job vacancies and
-analyzing AI engineering opportunities. It fetches **Remotive**, **Remote OK**,
-**We Work Remotely RSS**, **Arbeitnow**, **Jobicy**, **Himalayas**, and selected
-company boards on **Ashby** and **Greenhouse**,
-normalizes their feeds, stores vacancies in SQLite, and extracts skills and AI
-relevance using inspectable rules. No API key, paid service, GUI, or web server is
-required. All vacancies are stored; analytics and job listings focus on AI roles.
+VacancyLens collects public job vacancies, stores them locally in SQLite, and
+helps you find AI engineering opportunities. Version 0.2 adds explainable role
+classification, shared filters, application URLs, CSV shortlists, evaluation of
+reviewed labels, and update/expiry history. It remains a Python CLI: no GUI, web
+server, paid API, or LLM calls.
 
-## Requirements and installation
+## Install on Windows 11 / PyCharm Professional
 
-Use Python **3.12+** on Windows 11. Open the project root in PyCharm Professional
-and select the project `.venv` as its interpreter. In the PyCharm terminal:
+Use Python **3.12+** and open the project root in PyCharm. If `.venv` already
+exists, skip its creation; select it as the project interpreter.
 
 ```powershell
 python -m venv .venv
@@ -19,10 +17,9 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-If the environment already exists, skip the creation command. In PowerShell,
-`.\.venv\Scripts\Activate.ps1` is the explicit activation equivalent. If your
-machine's policy prevents activation, use `.\.venv\Scripts\python.exe` in place
-of `python` and `.\.venv\Scripts\python.exe -m pip` in place of `pip`.
+In PowerShell, `.\.venv\Scripts\Activate.ps1` is the explicit activation form.
+If activation is blocked, use `.\.venv\Scripts\python.exe` instead of `python`
+and `.\.venv\Scripts\python.exe -m pip` instead of `pip`.
 
 Optional configuration:
 
@@ -30,7 +27,8 @@ Optional configuration:
 Copy-Item .env.example .env
 ```
 
-Without `.env`, defaults are:
+Do not overwrite an existing `.env`. Defaults work without it; environment
+variables override `.env`. Existing 0.1 `.env` files remain compatible.
 
 ```dotenv
 DATABASE_URL=sqlite:///data/vacancylens.db
@@ -43,219 +41,237 @@ ASHBY_BOARDS=openai,cohere
 GREENHOUSE_BOARDS=anthropic
 ```
 
-Environment variables override `.env`. Relative database paths resolve against
-the project root. The parent directory and tables are created automatically.
-Dates are UTC; SQLite stores naive UTC and the domain model restores the timezone.
-Database files and `.env` are ignored by Git. This version supports SQLite only.
+Relative database paths resolve against the project root. Exports resolve
+against the terminal's current directory. Run the commands below from the root.
 
-## Usage
+## Upgrading from 0.1
 
-Run from the project root:
+Database initialization automatically upgrades the old schema. Before adding
+columns to an existing database it creates a consistent SQLite backup in
+`data/backups/vacancylens.pre-0.2.<timestamp>.db`. Keep that backup.
+
+All vacancies remain stored. Existing descriptions, IDs, URLs, locations,
+publication dates, and first-discovery dates are preserved. The old record,
+including its previous AI flag, is retained as a migration history snapshot;
+role and AI relevance are recomputed using the new rules. New collection-run
+history begins with 0.2. Older skipped duplicates and past collection dates
+cannot be reconstructed: migrated `last_seen_at` starts at first discovery.
+
+The migration is additive and retryable. A failed upgrade should be diagnosed
+before continuing; do not delete your database. To inspect the untouched 0.1
+state, open the backup separately. SQLite is the only supported database.
+
+## Collect and inspect
 
 ```powershell
 python -m app.main collect
+python -m app.main collect --source ashby
+python -m app.main collect --limit 5
 python -m app.main stats
 python -m app.main skills
 python -m app.main jobs
+python -m app.main jobs --limit 100 --explain
 ```
 
-Collection prints **Fetched**, **Added**, **Duplicates**, and **Errors** for each
-source plus totals. A feed failure does not stop the other source; a malformed
-record does not stop its batch. A collection with any errors returns exit code 1,
-while retaining successfully committed records. Logs go to stderr and tables to
-stdout. Missing optional values become unknown; missing ID or title is an error.
+Collection reports Fetched, Added, **Updated**, Duplicates, and Errors. A known
+source identity is refreshed when its content changes; an unchanged identity
+updates last-seen time and gets a history observation. Either duplicate identity
+still prevents a second canonical row. Each accepted job commits separately.
+Errors return exit code 1 while retaining successful records. Logs use stderr.
 
-Useful options:
+`jobs` now defaults to **active AI engineering** roles, 25 rows. It shows canonical
+and application URLs, skills, work arrangement, role, and status; `--explain`
+shows the evidence. `stats` separates active role counts and active/expired
+status counts. Its company/location tables and `skills` describe the active AI
+subset (engineering plus general AI-related roles).
+
+### Classification
+
+- `ai-engineer`: an AI engineering/developer/architect title, or an engineering
+  title with nearby AI responsibility evidence in its description.
+- `ai-related`: substantive AI evidence or an adjacent AI title, without enough
+  engineering evidence. AI sales roles and Data Scientists belong here by default.
+- `other`: no qualifying evidence. Mentioning OpenAI/Anthropic alone does not
+  qualify, and Python alone is not an AI signal.
+
+Rules are deterministic and versioned. They are heuristics, not proof that a
+role fits your goals. Company boilerplate, negation, unusual titles, and vague
+descriptions can still cause mistakes. See [classification and review](docs/classification.md).
+
+### Filters
+
+`jobs`, `export`, and `review-export` share these filters:
 
 ```powershell
-python -m app.main collect --source remotive
-python -m app.main collect --source weworkremotely
-python -m app.main collect --source himalayas
-python -m app.main collect --source ashby
-python -m app.main collect --limit 5
-python -m app.main jobs --limit 25
-python -m app.main jobs --source remoteok --skill Python
-python -m app.main jobs --source weworkremotely --limit 25
-python -m app.main jobs --source greenhouse --limit 100
-python -m app.main jobs --skill postgres
-python -m app.main skills --limit 30
-python -m app.main --help
-python -m app.main jobs --help
+python -m app.main jobs --role ai-engineer --remote --days 30
+python -m app.main jobs --role ai-related --location Europe
+python -m app.main jobs --role any-ai --hybrid --source ashby
+python -m app.main jobs --all --on-site --since 2026-09-01 --until 2026-10-03
+python -m app.main jobs --skill postgres --location Germany
+python -m app.main jobs --all --status expired
 ```
 
-`collect --limit` caps processed records **per source**, but fetches that source's
-configured feeds/pages before applying the cap. Fetched is the number of selected records after removing metadata and
-applying that cap. Each failed feed contributes one error and zero fetched records.
-Jobs default to 25 AI vacancies, newest publication first; unknown dates follow
-dated jobs. Skill filters accept canonical names or aliases, case-insensitively.
-Analytics counts each skill once per vacancy and uses alphabetical tie-breaking.
-Stats reports totals and source counts for all stored jobs, then companies and
-locations for AI jobs. Skills ranks skills among AI jobs only.
+`--role any-ai` includes both AI categories; `--all` includes every category.
+Work options are `--remote`, `--hybrid`, `--on-site`, or
+`--work-arrangement remote|hybrid|on-site`. Unknown work arrangements do not match
+these filters. Location is a Unicode case-insensitive substring of raw location,
+country, or city; it is not a geographic eligibility inference. Skills accept
+aliases and are matched exactly after canonicalization.
 
-Collection is intended for occasional manual runs. Follow the current feeds'
-terms and rate limits: [Remotive API documentation](https://github.com/remotive-com/remote-jobs-api)
-the [Remote OK feed](https://remoteok.com/api), and the
-[We Work Remotely RSS feed](https://weworkremotely.com/remote-jobs.rss).
-Keep source URLs for attribution;
-review each source's terms before redistributing its content. Feed listings may
-be delayed, incomplete, or expired. There are no automatic retries or polling.
+Date filters use **publication time in UTC**, not discovery time. `--since` and
+`--until` include their calendar dates; `--days` uses a rolling UTC window. If
+combined, all boundaries apply. Jobs with unknown publication dates are excluded
+from date filters. Filtering happens before the result limit.
 
-### More sources and collection coverage
+### Shortlist CSV
 
-`collect` now runs **eight collectors**. The additional sources are:
+```powershell
+python -m app.main export --role ai-engineer --remote --days 30 --output data/shortlist.csv
+python -m app.main export --all --status all --output data/all-vacancies.csv
+```
 
-| CLI source | Coverage | Default collection |
-| --- | --- | --- |
-| `arbeitnow` | European jobs; remote and other work arrangements | Up to 3 API pages |
-| `jobicy` | Remote jobs published in its public 7-day window | Up to 3 cursor pages of 200 jobs |
-| `himalayas` | Targeted remote AI searches | AI engineer, machine learning, LLM; up to 3 pages of 20 per term |
-| `ashby` | Direct employer boards; remote, hybrid, and on-site roles | OpenAI and Cohere boards |
-| `greenhouse` | Direct employer boards; remote, hybrid, and on-site roles | Anthropic board |
+CSV exports all matching records unless `--limit` is supplied. It includes source
+identity, roles/reasons, URLs, skills, salaries, work arrangement, status, and
+dates. Encoding is UTF-8 with BOM for Windows/Excel. Formula-like text cells get
+an apostrophe prefix. Existing output files are protected; supply `--overwrite`
+explicitly when replacing a generated file. Exporting does not change vacancies.
 
-No keys or extra dependencies are needed. `COLLECTION_MAX_PAGES` controls the
-pagination cap (1–50) for Arbeitnow, Jobicy, and each Himalayas search. It does not
-restrict the number of records returned by one unpaginated company board. Raise
-it thoughtfully if you need more coverage, e.g. `COLLECTION_MAX_PAGES=5` in `.env`.
-Himalayas searches overlap; the repository handles their duplicates. Page or
-board failures are counted without discarding earlier successes. Pagination
-loops and unexpected next-page hosts are rejected.
+## Review and evaluate classification
 
-`ASHBY_BOARDS` and `GREENHOUSE_BOARDS` are comma-separated **board URL slugs**, not
-arbitrary company names. For example, the `openai` slug comes from
-`https://jobs.ashbyhq.com/openai`. You can add other known public board slugs to
-those settings. IDs are prefixed by board slug so two employers cannot collide.
-`HIMALAYAS_SEARCH_TERMS` controls the comma-separated remote search phrases.
-All these optional settings work with defaults even if your older `.env` does
-not contain them.
+Create a stratified real-vacancy review CSV, sampling across role/source groups:
 
-To expand collection, run `python -m app.main collect` **without `--limit`**.
-`jobs` still shows only AI-related records and defaults to 25 rows; use
-`python -m app.main jobs --limit 100` to display more. `stats` shows all stored
-vacancies and the AI subset separately. Increasing display limits does not fetch
-new vacancies.
+```powershell
+python -m app.main review-export --limit 60 --output data/classification_review.csv
+```
 
-See [source research and API references](docs/sources.md) for the verified
-endpoints and current coverage limits. Preserve source attribution and canonical
-job URLs. Jobicy requests sequential cursor pages within a pass, and recommends
-starting automated synchronization passes no more than once per hour. There is
-no scheduler in VacancyLens.
+Read each title and full description, independently assign `expected_role`
+(`ai-engineer`, `ai-related`, or `other`), and fill `reviewed_by` and `reviewed_at`.
+Do not copy the predicted label without reviewing it. The export leaves all
+three review fields blank. Preserve title and description when labeling.
 
-### We Work Remotely RSS feeds
+```powershell
+python -m app.main evaluate --dataset data/classification_review.csv --output data/classification_metrics.json
+```
 
-The default all-jobs RSS feed includes every category. It runs alongside Remotive
-and Remote OK when using `collect`; use `--source weworkremotely` to collect it
-alone. RSS is parsed with Python's standard library, so no extra dependency is
-needed. Company and role are split at the first colon in the feed's
-`Company: Role` title. Region, explicit country, category, employment type,
-source skills/tags, GUID/link, and RSS publication date are retained when present.
-Headquarters text is kept in the description and is not treated as job location.
-Missing salary and location fields remain unknown.
+Evaluation accepts JSON or CSV and uses only explicitly reviewed examples. It
+reports per-role precision, recall, F1, support, false positives, false negatives,
+an accuracy score, a confusion matrix, and the misclassified examples. Unreviewed
+rows are counted and skipped. No reviewed rows is an error, not a fabricated
+score. Zero-support roles have zero metrics. JSON reports retain the rule version.
 
-To collect selected category feeds instead, set a comma-separated list in `.env`:
+`datasets/classification_baseline.json` contains six synthetic suggested labels
+for a small baseline. Until a human confirms those labels, review fields remain
+blank and the default `evaluate` refuses to score them. Even after review, six
+synthetic examples cannot establish production accuracy. Use real representative
+vacancies for a meaningful benchmark, and keep a separate held-out review set
+when tuning rules.
+
+## Update and expiry history
+
+```powershell
+python -m app.main runs --limit 10
+python -m app.main history --source ashby --external-id openai:JOB-ID
+python -m app.main history --source ashby --external-id openai:JOB-ID --output data/job-history.json
+python -m app.main reclassify
+python -m app.main expire
+```
+
+Use the exact source/external-ID pair printed below each listed job. History
+retains original records, before/after update snapshots, every seen observation,
+source-specific expiry events, reactivation, and rule-change decisions. Rows are
+not deleted. Collection runs record counts, collection settings, and
+completed/limited/partial/failed status.
+
+Expiry uses only:
+
+1. Explicit `expires_at` / `expiryDate` supplied by WWR/Himalayas.
+2. Absence from a complete, successful Ashby/Greenhouse company-board snapshot.
+
+Missing records in paginated, search, rolling-window, or RSS feeds do **not**
+mean expiry. Failed/partial/error-containing or `--limit` runs never infer expiry
+from absence. Every source alias is tracked: a canonical vacancy remains active
+while another source identity is not known to have expired. Active means “not
+known expired,” rather than a guarantee that an application is still accepted.
+Reappearing identities reactivate
+without losing history. Explicit date expiry is applied after collection and
+before listing/analytics; `expire` applies it without fetching.
+
+An expired source record means closed/unlisted according to those signals; it
+does not prove the role was filled. Source timestamps can be wrong. No age-based
+expiry guessing, vacancy deletion, or application submission is performed.
+
+## Sources and bounded coverage
+
+| CLI source | Coverage / default |
+| --- | --- |
+| `remotive` | Public remote jobs JSON |
+| `remoteok` | Public remote jobs JSON; metadata ignored |
+| `weworkremotely` | All-jobs RSS; configurable `WWR_RSS_FEEDS` |
+| `arbeitnow` | European jobs; up to 3 pages |
+| `jobicy` | Public remote 7-day window; up to 3 cursor pages of 200 |
+| `himalayas` | AI engineer, machine learning, LLM searches; up to 3 pages of 20 per phrase |
+| `ashby` | OpenAI and Cohere public company boards |
+| `greenhouse` | Anthropic public company board |
+
+`COLLECTION_MAX_PAGES` (1–50) controls the paginated sources and each Himalayas
+search. `--limit` caps **processed records per source**, after its configured
+pages/boards are fetched. Collect without it for broader coverage. Board settings
+are comma-separated URL slugs, not arbitrary company names. WWR category feeds
+can be selected instead of the all-jobs feed:
 
 ```dotenv
 WWR_RSS_FEEDS=https://weworkremotely.com/categories/remote-programming-jobs.rss,https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss
 ```
 
-Repeated URLs are requested once. Overlapping job records are skipped by the
-existing duplicate rules. If one RSS feed fails, its error is counted and the
-remaining feeds are still collected; a partial failure returns exit code 1 while
-retaining successful inserts. `--limit` applies across the combined RSS records
-for this source. An empty but valid feed is successful, with zero fetched jobs.
+Overlapping records are deduplicated. Public availability, schemas, terms, and
+counts can change. See [source research and API references](docs/sources.md).
+Retain source attribution and canonical URLs. Use occasional manual collection;
+Jobicy recommends automated synchronization no more than once per hour. There
+are no automatic retries or scheduler.
 
-## Architecture
+## Architecture and testing
 
 ```text
-app/
-  main.py                     argparse and Rich rendering
-  collectors/                 BaseCollector and eight source adapters;
-                              helpers.py for JSON pages and company boards
-  models/vacancy.py           validated Pydantic Vacancy
-  database/                   engine initialization and SQLAlchemy schema
-  repositories/               queries, commits, and uniqueness enforcement
-  services/
-    normalizer.py             HTML, date, salary, and text helpers
-    deduplicator.py           normalized SHA-256 fingerprint
-    skill_extractor.py        canonical skills and regex aliases
-    classifier.py            deterministic AI rules
-    collection.py            failure-isolated collection pipeline
-    analytics.py             summaries independent of presentation
-  config/settings.py          dotenv and validated settings
-data/                         local SQLite database (not committed)
-tests/                        fixtures and offline pytest tests
+app/main.py                    CLI orchestration
+app/cli_options.py             Shared filters and date validation
+app/rendering.py               Rich presentation
+app/collectors/                Eight adapters plus HTTP/pagination helpers
+app/models/                    Pydantic Vacancy and filter parameters
+app/database/                  SQLAlchemy schema and backed-up SQLite migration
+app/repositories/              Upserts, aliases, snapshots, runs, and queries
+app/services/                  Cleaning, skills, classification, analytics,
+                               CSV/JSON export, and label evaluation
+datasets/                      Small baseline awaiting human review
+docs/                          Source and classification methodology
+tests/                         Offline fixtures and migration/lifecycle tests
+data/                          Local database, backups, and generated artifacts
 ```
-
-The flow is **fetch → normalize → extract skills → classify → deduplicate →
-commit**. Each accepted job is committed independently. Duplicate prevention
-uses both `(source, external_id)` and a SHA-256 fingerprint of normalized company,
-title, and raw location. Both are enforced by database uniqueness constraints,
-including insertion races. Fingerprints lowercase, trim, collapse whitespace,
-and remove punctuation. Re-running collection skips duplicates rather than
-updating existing rows.
-
-The model includes the requested location, employment, salary, date, skill, and
-AI fields, plus optional source category and tags. Category and tags are retained
-as feed metadata; skills and AI relevance use **title + cleaned description**.
-Locations remain source text rather than guessed city/country values. Description
-HTML and script/style content are removed and whitespace is collapsed.
-
-Skill rules live in `app/services/skill_extractor.py`; aliases such as `postgres`,
-`sklearn`, and `large language model` return canonical names. Results are unique
-and alphabetically ordered. `REST API` also matches `REST` since both skills are
-explicitly tracked. AI classification accepts a strong title phrase or at least
-one listed AI skill signal. Python, SQL, and Docker alone do not classify a job as
-AI-related. Rules are easy to modify but do not understand context or negation.
-
-To add a source, implement `BaseCollector.fetch_jobs()` and `normalize_job()`,
-register the class in `COLLECTORS` in `app/main.py`, and add fixture-based tests.
-No analytics or repository changes are required.
-
-## Tests and validation
 
 ```powershell
 pytest
 python -m pytest -q
 python -m compileall -q app tests
 python -m pip check
+python -m app.main --help
 ```
 
-Tests use local source dictionaries, temporary SQLite databases, and
-`httpx.MockTransport`; they never call live APIs. They cover skills and aliases,
-AI positive/negative cases, normalization, HTML, optional/malformed fields,
-HTTP/JSON/XML/timeout failures, RSS metadata and dates, paginated JSON sources,
-escaped Greenhouse HTML, board identities, overlapping feeds,
-partial feed failures, two collection runs, persistence after reopening,
-database constraints, analytics, filtering, and CLI commands. A small optional
-live smoke check is `python -m app.main collect --limit 5`.
+Tests use local dictionaries, `httpx.MockTransport`, and temporary databases.
+They do not call live APIs. They cover normalization, skills and aliases, role
+rules/reasons, filters/date boundaries, exports, reviewed-label metrics, schema
+migration/backups, updates, alias expiry, complete-board safety, reactivation,
+deduplication, failure isolation, and CLI workflows.
 
-## Current limitations
+## Limits and next milestone
 
-- Coverage is limited to these public feeds and configured employer boards;
-  this is a research tool, not an exhaustive market census. Public availability
-  and schemas can change. Jobicy's public window is 7 days; pagination and search
-  defaults deliberately bound request volume.
-- Simple deterministic classification can produce false positives (incidental
-  AI mentions) and false negatives. Company boilerplate at AI employers can also
-  classify non-engineering roles as AI-related. There is no LLM or learned classifier.
-- Salary parsing accepts simple numeric amounts/ranges and `k` suffixes. It does
-  not normalize annual/monthly/hourly periods, exchange rates, or complex offers.
-  Bare `$` currency stays unknown; Remote OK currency is only set when supplied.
-- Country, city, and language stay unknown unless an adapter provides them.
-- Fingerprints can merge distinct openings sharing company/title/location,
-  including reposts. Equivalent location wording may still leave cross-source
-  duplicates. The first record wins; duplicates are not refreshed or linked.
-- No expired-job tracking, historical updates, migrations, scheduling, or exports.
-  Greenhouse `updated_at` is not substituted for a missing publication date.
-  Company-board compensation tiers are not normalized; missing salaries remain unknown.
-  Analytics loads AI rows in memory, suitable
-  for a first local dataset. If changing the schema later, introduce migrations
-  rather than expecting `create_all()` to modify existing tables.
+Location and salary normalization remain conservative; salary periods, exchange
+rates, complex compensation tiers, and country eligibility are not inferred.
+Fingerprints may merge distinct openings with identical company/title/location.
+The first source owns canonical content; other aliases retain their observations
+and links without overwriting it. Fingerprint conflicts on an update preserve the
+canonical row and archive the incoming payload for diagnosis.
 
-## Roadmap
-
-**Recommended 0.2:** add explainable classification reasons and a labeled review
-dataset to measure AI precision/recall, then improve rules with that evidence.
-Add CSV export and stronger filters for inspecting results. Subsequent work can
-introduce update/expiry tracking, source-link preservation for duplicates,
-schema migrations, better geographic/salary normalization, and additional public
-sources. A UI or web API can follow once the collection and analytics are stable.
+Analytics and some Unicode/skill filtering load records in memory, appropriate
+for this local dataset. Historical observations grow with each run. Human review
+and a larger held-out dataset are needed before making accuracy claims. For 0.3,
+prioritize review-driven rule improvements and a saved shortlist workflow before
+adding a GUI.

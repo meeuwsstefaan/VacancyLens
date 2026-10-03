@@ -30,6 +30,7 @@ class RemoteOKCollector(BaseCollector):
         return Vacancy(
             external_id=text(raw_job.get("id")), source=self.source,
             source_url=text(raw_job.get("url")) or text(raw_job.get("apply_url")),
+            application_url=text(raw_job.get("apply_url")) or text(raw_job.get("url")),
             title=title, company=text(raw_job.get("company")) or "Unknown",
             description=clean_description(raw_job.get("description")),
             location_raw=text(raw_job.get("location")) or None, remote_type="remote",

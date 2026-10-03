@@ -20,6 +20,7 @@ class BaseCollector(ABC):
     source: str
     endpoint: str
     fetch_errors: int = 0
+    authoritative_scopes: tuple[str, ...] = ()
 
     def __init__(self, settings: Settings | None = None, client: httpx.Client | None = None) -> None:
         self.settings = settings or Settings()
